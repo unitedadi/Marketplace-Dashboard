@@ -45,3 +45,9 @@ Marketplace Dashboard is a DarDoc marketplace-facing dashboard. It supports mark
 - Source: Aditya requested adding Marketplace Dashboard to the Mac mini Codex runner.
 - Added baseline project memory and runner configuration.
 - Follow-up: verify build/dev behavior and add/confirm skip-auth UI review mode if needed.
+
+### 2026-12-01 - Nurse booking notes preview
+
+- Booking detail displays booking notes with Arabic and line breaks preserved.
+- Pending payment bookings show a read-only state; payment-dependent controls remain unavailable.
+- Ship this task only as a feature-branch Vercel preview against RealBackend Dev; main is Production.
