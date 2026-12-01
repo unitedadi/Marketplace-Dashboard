@@ -613,13 +613,14 @@ function BookingListRow({
   const uniqueProducts = Array.from(new Set(productNames));
   const customer = booking.customer.name || "Unnamed customer";
   const productLine = uniqueProducts.length ? uniqueProducts.join(", ") : booking.order_id;
-  const stage = booking.fulfillment_stage ?? booking.status;
+  const paymentPending = booking.payment_pending === true || booking.order_status === "PENDING_PAYMENT";
+  const stage = paymentPending ? "PENDING_PAYMENT" : booking.fulfillment_stage ?? booking.status;
   const nurse = booking.nurse_assignment?.display_name ?? "Unassigned";
   const memberCount = booking.members.length;
   const assignment = booking.nurse_assignment;
   const isCompleted = (stage ?? "").toUpperCase() === "COMPLETED";
-  const canAck = booking.permissions?.can_acknowledge === true;
-  const canAssign = canAssignNurses && booking.permissions?.can_assign_nurse === true;
+  const canAck = !paymentPending && booking.permissions?.can_acknowledge === true;
+  const canAssign = !paymentPending && canAssignNurses && booking.permissions?.can_assign_nurse === true;
 
   const meta = [
     booking.vertical_id?.toUpperCase(),
@@ -749,7 +750,8 @@ function BookingDetail({
   const [openedAt] = useState(() => Date.now());
 
   const customer = booking.customer.name || "Unnamed customer";
-  const stage = booking.fulfillment_stage ?? booking.status;
+  const paymentPending = booking.payment_pending === true || booking.order_status === "PENDING_PAYMENT";
+  const stage = paymentPending ? "PENDING_PAYMENT" : booking.fulfillment_stage ?? booking.status;
   const vertical = (booking.vertical_id ?? "").toLowerCase();
   const isLab = vertical === "laboratory";
   const isCompleted = (stage ?? "").toUpperCase() === "COMPLETED";
@@ -761,10 +763,10 @@ function BookingDetail({
 
   // Per-booking permissions (backend is the source of truth and also enforces these).
   const perms = booking.permissions ?? {};
-  const canUploadResults = isLab && perms.can_upload_results === true;
-  const canAck = perms.can_acknowledge === true;
-  const canAssign = canAssignNurses && perms.can_assign_nurse === true;
-  const canComplete = perms.can_mark_complete === true;
+  const canUploadResults = !paymentPending && isLab && perms.can_upload_results === true;
+  const canAck = !paymentPending && perms.can_acknowledge === true;
+  const canAssign = !paymentPending && canAssignNurses && perms.can_assign_nurse === true;
+  const canComplete = !paymentPending && perms.can_mark_complete === true;
 
   const address = (booking.address ?? {}) as Record<string, unknown>;
   const addr = (key: string): string | null => {
@@ -866,6 +868,20 @@ function BookingDetail({
             <X size={18} />
           </button>
         </div>
+
+        {paymentPending ? (
+          <div className="modal-address" role="status">
+            <span className="status-pill pending">Payment pending</span>
+            <p>Payment is pending. This booking is read-only until payment is confirmed.</p>
+          </div>
+        ) : null}
+
+        {booking.booking_notes?.trim() ? (
+          <div className="modal-address">
+            <div className="modal-section-label">Booking notes</div>
+            <p dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{booking.booking_notes}</p>
+          </div>
+        ) : null}
 
         <div className="modal-ack">
           {acknowledgement ? (

@@ -61,6 +61,9 @@ export type MarketplaceBooking = {
   vertical_id: string;
   status: string;
   fulfillment_stage: string | null;
+  booking_notes?: string | null;
+  order_status?: string;
+  payment_pending?: boolean;
   schedule: {
     start_at: string | null;
     end_at: string | null;
