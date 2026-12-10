@@ -1332,7 +1332,18 @@ label {
   line-height: 1.4;
 }
 
-.member-upload input {
+.member-specimen-reference {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.member-specimen-reference input {
+  min-width: 0;
+  max-width: 16em;
+}
+
+.member-upload input[type="file"] {
   display: none;
 }
 

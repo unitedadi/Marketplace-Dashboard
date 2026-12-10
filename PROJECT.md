@@ -40,6 +40,8 @@ Marketplace Dashboard is a DarDoc marketplace-facing dashboard. It supports mark
 
 ## Task History
 
+- 2026-12-10. Added the lab register specimen number to PDF uploads. The upload form shows a review hold when the API accepts a PDF without releasing it to the patient.
+
 ### 2026-06-15 15:25 +04 - Mac mini onboarding
 
 - Source: Aditya requested adding Marketplace Dashboard to the Mac mini Codex runner.

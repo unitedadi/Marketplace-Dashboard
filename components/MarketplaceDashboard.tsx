@@ -83,6 +83,7 @@ async function uploadResultPdf(
   accountId: string,
   apiBase: string,
   token: string,
+  specimenReference: string,
 ) {
   const url = new URL(
     `/marketplace/bookings/${encodeURIComponent(orderId)}/members/${orderMemberId}/results/pdf`,
@@ -96,6 +97,7 @@ async function uploadResultPdf(
     headers: {
       authorization: `Bearer ${token}`,
       "content-type": "application/pdf",
+      ...(specimenReference ? { "x-lab-confirmed-accession": specimenReference } : {}),
     },
     method: "POST",
   });
@@ -1075,6 +1077,8 @@ function MemberUploadRow({
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [specimenReference, setSpecimenReference] = useState("");
+
   const hasResult = member.result_documents.length > 0;
 
   const mainItems = member.items.filter((item) => !isAddonItem(item));
@@ -1128,7 +1132,11 @@ function MemberUploadRow({
     try {
       const token = await getToken(organization?.id ? { organizationId: organization.id } : undefined);
       if (!token) throw new Error("Your session expired. Please sign in again before uploading the PDF.");
-      await uploadResultPdf(booking.order_id, member.order_member_id, file, accountId, apiBase, token);
+      const receipt = await uploadResultPdf(booking.order_id, member.order_member_id, file, accountId, apiBase, token, specimenReference.trim());
+      setSpecimenReference("");
+      if (receipt.status === "held_for_review") {
+        setError("DarDoc received the PDF. Patient delivery is on hold for identity review.");
+      }
       await onChanged();
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Upload failed");
@@ -1153,9 +1161,14 @@ function MemberUploadRow({
         ) : null}
         {canUpload ? (
           <>
+            <label className="member-specimen-reference">
+              Confirm specimen number from the lab register (optional)
+              <input type="text" inputMode="numeric" value={specimenReference} maxLength={20}
+                disabled={isUploading} onChange={(event) => setSpecimenReference(event.target.value)} />
+            </label>
             <button
               className="member-upload-button"
-              disabled={isUploading}
+              disabled={isUploading || (!!specimenReference.trim() && !/^\d{8,20}$/.test(specimenReference.trim()))}
               onClick={() => inputRef.current?.click()}
               type="button"
             >
