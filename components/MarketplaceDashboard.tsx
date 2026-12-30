@@ -2,7 +2,12 @@
 
 import { useAuth, useOrganization, UserButton } from "@clerk/nextjs";
 import {
+  BadgeCheck,
   Banknote,
+  ArrowRight,
+  FileSpreadsheet,
+  FileText,
+  Upload,
   Bell,
   CalendarCheck2,
   Check,
@@ -76,35 +81,42 @@ async function proxyJson<T>(path: string, accountId: string, init?: RequestInit)
   return response.json() as Promise<T>;
 }
 
-async function uploadResultPdf(
+async function uploadResultFiles(
   orderId: string,
   orderMemberId: number,
   file: File,
   accountId: string,
   apiBase: string,
   token: string,
+  excel?: File,
 ) {
   const url = new URL(
     `/marketplace/bookings/${encodeURIComponent(orderId)}/members/${orderMemberId}/results/pdf`,
     apiBase,
   );
   url.searchParams.set("account_id", accountId);
-  url.searchParams.set("filename", file.name);
+  const pair = excel ? new FormData() : null;
+  if (pair && excel) {
+    pair.append("pdf", file);
+    pair.append("excel", excel);
+  } else {
+    url.searchParams.set("filename", file.name);
+  }
 
   const response = await fetch(url, {
-    body: file,
+    body: pair ?? file,
     headers: {
       authorization: `Bearer ${token}`,
-      "content-type": "application/pdf",
+      ...(pair ? {} : { "content-type": "application/pdf" }),
     },
     method: "POST",
   });
   if (!response.ok) {
     if (response.status === 413) {
-      throw new Error("This PDF is too large. The maximum file size is 25 MB.");
+      throw new Error("The maximum file size is 25 MB per file.");
     }
     const payload = await response.json().catch(() => null) as { detail?: string; error?: string } | null;
-    throw new Error(payload?.detail || payload?.error || "The PDF could not be uploaded. Please try again.");
+    throw new Error(payload?.detail || payload?.error || "The upload failed. Please try again.");
   }
   return response.json();
 }
@@ -358,6 +370,7 @@ export function MarketplaceDashboard({
 
       {selectedBooking ? (
         <BookingDetail
+          key={`${accountId}-${selectedBooking.booking_id}-${selectedBooking.permissions?.can_view_lab_identity}`}
           accountId={accountId}
           actorEmail={data.context.account.owner_email}
           apiBase={apiBase}
@@ -720,6 +733,49 @@ function MapCopyButton({ url }: { url: string }) {
   );
 }
 
+type PatientIdentity = {
+  name: string;
+  date_of_birth: string;
+  kind: "passport" | "emirates_id";
+  number: string;
+  expires_on: string | null;
+  verified_at: string;
+};
+
+type IdentityResponse = {
+  booking_id: number;
+  members: { order_member_id: number; identity: PatientIdentity | null }[];
+};
+
+function identityDate(date: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  }).format(new Date(date));
+}
+
+type MemberVerification = PatientIdentity | null | "loading" | "error";
+
+function MemberIdentity({ identity, displayName }: { identity: MemberVerification; displayName?: string }) {
+  if (identity === "loading") return <p className="identity-note">Checking verification…</p>;
+  if (identity === "error") return <p className="identity-note">Couldn’t load identity. Reopen the booking to retry.</p>;
+  if (!identity) return <p className="identity-note">No current identity verification</p>;
+  const emirates = identity.kind === "emirates_id";
+  const number = emirates ? identity.number.replace(/^(784)(\d{4})(\d{7})(\d)$/, "$1-$2-$3-$4") : identity.number;
+  return (
+    <section className="patient-identity" aria-label={`Verified identity for ${identity.name}`}>
+      {!displayName && <div className="identity-title"><BadgeCheck size={16} /> Verified</div>}
+      <dl>
+        {identity.name !== displayName && <div><dt>Full name</dt><dd>{identity.name}</dd></div>}
+        <div><dt>{emirates ? "Emirates ID" : "Passport number"}</dt><dd>{number}</dd></div>
+        <div><dt>Date of birth</dt><dd>{identityDate(identity.date_of_birth)}</dd></div>
+        <div><dt>Expiry date</dt><dd>{identity.expires_on ? identityDate(identity.expires_on) : "Not recorded"}</dd></div>
+      </dl>
+      {!displayName && <small>Verified {formatDateTime(identity.verified_at)} UAE</small>}
+    </section>
+  );
+}
+
+
 function BookingDetail({
   accountId,
   actorEmail,
@@ -763,6 +819,32 @@ function BookingDetail({
 
   // Per-booking permissions (backend is the source of truth and also enforces these).
   const perms = booking.permissions ?? {};
+  const { getToken } = useAuth();
+  const { organization } = useOrganization();
+  const showIdentity = !paymentPending && isLab && perms.can_view_lab_identity === true;
+  const [identities, setIdentities] = useState<IdentityResponse | "error" | null>(null);
+  const bookingId = booking.booking_id;
+  useEffect(() => {
+    if (!showIdentity) return;
+    const controller = new AbortController();
+    async function load() {
+      const token = await getToken(organization?.id ? { organizationId: organization.id } : undefined);
+      if (!token) throw new Error("Signed out");
+      const data = await proxyJson<IdentityResponse>(`bookings/${bookingId}/lab-identities`, accountId, {
+        cache: "no-store", signal: controller.signal, headers: { authorization: `Bearer ${token}` },
+      });
+      if (data.booking_id !== bookingId) throw new Error("Booking changed");
+      if (!controller.signal.aborted) setIdentities(data);
+    }
+    load().catch(() => { if (!controller.signal.aborted) setIdentities("error"); });
+    return () => controller.abort();
+  }, [accountId, bookingId, getToken, organization?.id, showIdentity]);
+
+
+  const pairedBooking = isLab && booking.members.some((m) => m.requires_excel);
+  const [activeMember, setActiveMember] = useState<number | null>(() =>
+    (booking.members.find((m) => m.requires_excel && !hasReportPair(m)) ?? booking.members[0])?.order_member_id
+  );
   const canUploadResults = !paymentPending && isLab && perms.can_upload_results === true;
   const canAck = !paymentPending && perms.can_acknowledge === true;
   const canAssign = !paymentPending && canAssignNurses && perms.can_assign_nurse === true;
@@ -842,21 +924,29 @@ function BookingDetail({
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose} role="presentation">
+    <div className={pairedBooking ? "modal-overlay report-overlay" : "modal-overlay"} onClick={onClose} role="presentation">
       <div
         aria-label={`Booking for ${customer}`}
         aria-modal="true"
-        className="modal-panel"
+        className={pairedBooking ? "modal-panel lab-report-booking" : "modal-panel"}
         onClick={(event) => event.stopPropagation()}
         role="dialog"
       >
         <div className="modal-head">
           <div>
-            <div className="eyebrow">{formatStage(stage)}</div>
-            <h2>{customer}</h2>
-            <p>
-              {booking.order_id} · Booking #{booking.booking_id} · {formatDateTime(booking.schedule.start_at)}
-            </p>
+            {pairedBooking ? (
+              <>
+                <div className="booking-ref">Lab booking <span>#{booking.booking_id}</span></div>
+                <h2>{booking.order_id}</h2>
+                <p>Booked by {customer} <span>·</span> {formatDateTime(booking.schedule.start_at)}</p>
+              </>
+            ) : (
+              <>
+                <div className="eyebrow">{formatStage(stage)}</div>
+                <h2>{customer}</h2>
+                <p>{booking.order_id} · Booking #{booking.booking_id} · {formatDateTime(booking.schedule.start_at)}</p>
+              </>
+            )}
             {booking.customer.phone ? (
               <a className="modal-call" href={`tel:${booking.customer.phone}`}>
                 <Phone size={14} />
@@ -883,11 +973,11 @@ function BookingDetail({
           </div>
         ) : null}
 
-        <div className="modal-ack">
+        {pairedBooking && isCompleted ? null : <div className="modal-ack">
           {acknowledgement ? (
             <div className="modal-ack-done">
               <Check size={15} />
-              <span>Acknowledged</span>
+              <span>{pairedBooking ? formatStage(stage) + " · " : ""}Acknowledged</span>
               {acknowledgement.acknowledged_at ? (
                 <span className="modal-ack-time">· {formatDateTime(acknowledgement.acknowledged_at)}</span>
               ) : null}
@@ -895,7 +985,7 @@ function BookingDetail({
           ) : (
             <>
               <div className="modal-ack-copy">
-                <span className="modal-ack-label">Not acknowledged</span>
+                <span className="modal-ack-label">{pairedBooking ? formatStage(stage) + (canAck ? "" : " · Not acknowledged") : "Not acknowledged"}</span>
                 {ackError ? <span className="modal-ack-error">{ackError}</span> : null}
               </div>
               {canAck ? (
@@ -911,7 +1001,7 @@ function BookingDetail({
               ) : null}
             </>
           )}
-        </div>
+        </div>}
 
         {canAssign && (acknowledgement || assignment) ? (
           isPicking ? (
@@ -997,11 +1087,16 @@ function BookingDetail({
           </div>
         ) : null}
 
-        <div className="modal-section-label">
-          {isLab
-            ? `Members · ${booking.results.reported_member_count}/${booking.results.member_count} reported`
-            : "Members"}
-        </div>
+        {pairedBooking ? (
+          <div className="report-heading">
+            <h3>Patient reports</h3>
+            <span>{booking.results.reported_member_count} of {booking.results.member_count} reported</span>
+          </div>
+        ) : (
+          <div className="modal-section-label">
+            {isLab ? `Members · ${booking.results.reported_member_count}/${booking.results.member_count} reported` : "Members"}
+          </div>
+        )}
 
         <div className="member-list">
           {booking.members.map((member) => (
@@ -1010,6 +1105,10 @@ function BookingDetail({
               apiBase={apiBase}
               booking={booking}
               canUpload={canUploadResults}
+              identity={!showIdentity ? undefined : identities === "error" ? "error" : !identities ? "loading" :
+                identities.members.find((item) => item.order_member_id === member.order_member_id)?.identity ?? null}
+              expanded={activeMember === member.order_member_id}
+              onExpand={() => setActiveMember(activeMember === member.order_member_id ? null : member.order_member_id)}
               isLab={isLab}
               key={member.order_member_id}
               member={member}
@@ -1052,11 +1151,18 @@ function BookingDetail({
   );
 }
 
+function hasReportPair(member: BookingMember) {
+  return member.result_documents.some((doc) => doc.has_excel && doc.release_state === "CURRENT");
+}
+
 function MemberUploadRow({
   accountId,
   apiBase,
   booking,
   canUpload,
+  expanded,
+  onExpand,
+  identity,
   isLab,
   member,
   onChanged,
@@ -1065,6 +1171,9 @@ function MemberUploadRow({
   apiBase: string;
   booking: MarketplaceBooking;
   canUpload: boolean;
+  identity: MemberVerification | undefined;
+  expanded: boolean;
+  onExpand: () => void;
   isLab: boolean;
   member: BookingMember;
   onChanged: () => Promise<void>;
@@ -1075,7 +1184,13 @@ function MemberUploadRow({
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [excel, setExcel] = useState<File | null>(null);
+  const excelRef = useRef<HTMLInputElement>(null);
+  const paired = member.requires_excel === true;
   const hasResult = member.result_documents.length > 0;
+  const hasPair = hasReportPair(member);
+  const [revising, setRevising] = useState(false);
 
   const mainItems = member.items.filter((item) => !isAddonItem(item));
   const addonItems = member.items.filter((item) => isAddonItem(item));
@@ -1115,27 +1230,144 @@ function MemberUploadRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [member.items, isLab]);
 
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+  function handleFile(event: ChangeEvent<HTMLInputElement>, kind: "pdf" | "xlsx") {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.size > MAX_RESULT_PDF_BYTES) {
-      setError("This PDF is too large. The maximum file size is 25 MB.");
-      event.target.value = "";
+    event.target.value = "";
+    setError(null);
+    const select = kind === "pdf" ? setPdf : setExcel;
+    if (paired) select(null);
+    if (file.size > MAX_RESULT_PDF_BYTES || !file.size) {
+      setError("Choose a non-empty file up to 25 MB.");
       return;
     }
+    if (!paired) return void submit(file);
+    if (!file.name.toLowerCase().endsWith("." + kind)) {
+      setError(kind === "pdf" ? "Choose a PDF report." : "Choose an Excel workbook (.xlsx).");
+      return;
+    }
+    select(file);
+  }
+
+  async function submit(file: File, workbook?: File) {
+    if (isUploading || (paired && !workbook)) return;
     setIsUploading(true);
     setError(null);
     try {
       const token = await getToken(organization?.id ? { organizationId: organization.id } : undefined);
-      if (!token) throw new Error("Your session expired. Please sign in again before uploading the PDF.");
-      await uploadResultPdf(booking.order_id, member.order_member_id, file, accountId, apiBase, token);
+      if (!token) throw new Error("Your session expired. Please sign in again before uploading results.");
+      await uploadResultFiles(booking.order_id, member.order_member_id, file, accountId, apiBase, token, workbook);
+      setPdf(null);
+      setExcel(null);
+      setRevising(false);
       await onChanged();
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Upload failed");
     } finally {
       setIsUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
     }
+  }
+
+  const tests = (
+    <>
+      {addonItems.length ? (
+        <div className="addon-section">
+          <div className="addon-label">Add-ons</div>
+          <div className="addon-chips">
+            {addonItems.map((item) => (
+              <span className="addon-chip" key={item.order_item_id}>
+                <Plus size={12} strokeWidth={2} />
+                {item.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {biomarkers ? <BiomarkerPanel biomarkers={biomarkers} /> : null}
+      {ingredients.length ? <IngredientPanel ingredients={ingredients} /> : null}
+    </>
+  );
+
+  if (paired) {
+    const name = member.member_name || `Member ${member.order_member_id}`;
+    const verified = identity && typeof identity === "object" ? identity : null;
+    const panelId = `report-${member.order_member_id}`;
+    const selected = Number(!!pdf) + Number(!!excel);
+    return (
+      <div className="member-block report-patient">
+        <button className="report-person" type="button" aria-expanded={expanded} aria-controls={panelId}
+          onClick={onExpand}>
+          <span className="report-initials" aria-hidden="true">
+            {name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
+          </span>
+          <span className="report-name">
+            <strong>{name}</strong>
+            {verified && (
+              <span className="report-verified" title={`Verified ${formatDateTime(verified.verified_at)} UAE`}>
+                <BadgeCheck size={15} /> Verified
+              </span>
+            )}
+            <span className="report-product">{products}</span>
+          </span>
+          {!expanded && (isUploading || selected || hasResult) ? (
+            <span className="report-summary">
+              {isUploading ? "Submitting…" : selected ? `${selected}/2 selected` : hasPair ? "Uploaded" : "PDF only"}
+            </span>
+          ) : null}
+          <ChevronDown className="report-chevron" size={18} />
+        </button>
+        <div id={panelId} hidden={!expanded} className="report-details">
+          {identity !== undefined && <MemberIdentity identity={identity} displayName={name} />}
+          {tests}
+          {hasPair && !revising ? (
+            <div className="report-receipt" role="status">
+              <span><Check size={16} /> PDF and Excel uploaded</span>
+              {canUpload && <button type="button" onClick={() => setRevising(true)}>Revise report</button>}
+            </div>
+          ) : canUpload ? (
+            <div className="report-files" role="group" aria-label={`Results for ${name}`}>
+              <div className="report-file-grid">
+                {(["pdf", "xlsx"] as const).map((kind) => {
+                  const isPdf = kind === "pdf";
+                  const file = isPdf ? pdf : excel;
+                  const ref = isPdf ? inputRef : excelRef;
+                  const Icon = isPdf ? FileText : FileSpreadsheet;
+                  const label = `${file ? "Change" : "Upload"} ${isPdf ? "PDF" : "Excel"}`;
+                  return (
+                    <div key={kind}>
+                      <input hidden accept={isPdf ? "application/pdf,.pdf" : ".xlsx"} ref={ref} type="file"
+                        onChange={(e) => handleFile(e, kind)} />
+                      <button className="report-file" data-kind={kind} data-selected={!!file} aria-label={label}
+                        type="button" disabled={isUploading} onClick={() => ref.current?.click()}>
+                        <Icon size={24} strokeWidth={1.6} />
+                        <span>{label}<small title={file?.name}>{file?.name ?? (isPdf ? "Original report" : "Results · .xlsx")}</small></span>
+                        {file ? <Check size={16} /> : <Upload size={16} />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              {error && <div role="alert" className="member-upload-error">{error}</div>}
+              <div className="report-submit">
+                {revising ? (
+                  <button type="button" disabled={isUploading}
+                    onClick={() => { setPdf(null); setExcel(null); setError(null); setRevising(false); }}>
+                    Cancel revision
+                  </button>
+                ) : (
+                  <small role="status">{selected === 2 ? "Both files ready" : selected ? (pdf ? "Excel required" : "PDF required") :
+                    hasResult ? "PDF on file. Submit both files together." : "Both files required"} · 25 MB max each</small>
+                )}
+                <button type="button" disabled={isUploading || !pdf || !excel}
+                  onClick={() => pdf && excel && void submit(pdf, excel)}>
+                  {isUploading ? <>Submitting… <Loader2 className="spin" size={16} /></> : <>Submit results <ArrowRight size={16} /></>}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -1162,25 +1394,12 @@ function MemberUploadRow({
               {isUploading ? <Loader2 className="spin" size={15} /> : <FileUp size={15} />}
               {hasResult ? "Replace PDF" : "Upload PDF"}
             </button>
-            <input accept="application/pdf" onChange={handleFile} ref={inputRef} type="file" />
+            <input accept="application/pdf" onChange={(e) => handleFile(e, "pdf")} ref={inputRef} type="file" />
           </>
         ) : null}
       </div>
-      {addonItems.length ? (
-        <div className="addon-section">
-          <div className="addon-label">Add-ons</div>
-          <div className="addon-chips">
-            {addonItems.map((item) => (
-              <span className="addon-chip" key={item.order_item_id}>
-                <Plus size={12} strokeWidth={2} />
-                {item.name}
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {biomarkers ? <BiomarkerPanel biomarkers={biomarkers} /> : null}
-      {ingredients.length ? <IngredientPanel ingredients={ingredients} /> : null}
+      {identity !== undefined && <MemberIdentity identity={identity} />}
+      {tests}
     </div>
   );
 }

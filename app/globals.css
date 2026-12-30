@@ -1168,6 +1168,46 @@ label {
   border-bottom: 0;
 }
 
+.patient-identity, .identity-note {
+  margin: 12px 0 0;
+  background: var(--dd-bg);
+  padding: 14px 16px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+.identity-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #17634f;
+}
+
+.patient-identity dl {
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 10px 14px;
+}
+
+.patient-identity dt, .patient-identity small, .identity-note {
+  color: #486464;
+  font-size: 13px;
+}
+
+.patient-identity dd {
+  margin: 3px 0 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .patient-identity dl { grid-template-columns: 1fr; }
+}
+
+
 .member-upload {
   display: flex;
   align-items: center;
@@ -2329,4 +2369,272 @@ label {
   .table-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* Lifenity report submission */
+.report-overlay {
+  padding: 32px 16px;
+}
+
+.lab-report-booking {
+  --muted: #586d6c;
+  --line: #dfe6e3;
+  --success: #14674d;
+  width: min(100%, 680px);
+  margin-block: auto;
+  padding: 30px 32px 32px;
+  background: #faf9f5;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.lab-report-booking button:focus-visible {
+  outline: 3px solid #408372;
+  outline-offset: 2px;
+}
+
+.lab-report-booking .modal-head h2 {
+  margin: 4px 0;
+  font-weight: 550;
+  font-size: 28px;
+  letter-spacing: -0.8px;
+}
+
+.lab-report-booking .modal-head p, .lab-report-booking .modal-ack-label,
+.lab-report-booking .modal-ack-time, .report-product, .report-heading span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.booking-ref {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  font-weight: 550;
+}
+
+.lab-report-booking .modal-ack {
+  border: none;
+  margin: 16px 0 22px;
+  padding: 0;
+}
+
+.lab-report-booking .modal-ack-label, .report-verified, .report-receipt span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lab-report-booking .modal-ack-label::before {
+  content: "";
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #bb873f;
+}
+
+.lab-report-booking .modal-ack-button {
+  border-color: #bdcac6;
+  padding-inline: 13px;
+}
+
+.report-heading, .report-submit, .report-receipt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.report-heading {
+  border-top: 1px solid var(--line);
+  padding-top: 21px;
+}
+
+.report-heading h3 {
+  margin: 0;
+  font-weight: 550;
+  letter-spacing: -0.45px;
+  font-size: 19px;
+}
+
+.lab-report-booking .member-list {
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.member-list .report-patient {
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 0;
+  box-shadow: 0 2px 5px #173b3d04;
+}
+
+.report-person {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 19px 22px;
+  border-radius: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  gap: 13px;
+}
+
+.report-person:hover .report-chevron { color: var(--dd-accent); }
+.report-person[aria-expanded="false"]:hover { background: #f3f7f5; }
+.report-person[aria-expanded="true"] .report-chevron { transform: rotate(180deg); }
+.report-chevron { color: var(--muted); flex: none; }
+
+.report-initials {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #e5efeb;
+  font-size: 15px;
+  font-weight: 550;
+  flex: none;
+}
+
+.report-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.report-name strong {
+  font-weight: 550;
+  font-size: 17px;
+  letter-spacing: -0.3px;
+}
+
+.report-verified {
+  gap: 4px;
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.report-product { width: 100%; }
+.report-summary { color: var(--success); font-size: 12px; font-weight: 550; }
+.report-details { padding: 0 22px 20px; }
+.report-details .patient-identity {
+  margin: 0;
+  background: #f4f7f5;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+
+.report-details .patient-identity dl {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+}
+
+.report-details .patient-identity dl > :first-child:nth-last-child(4) { grid-column: 1 / -1; }
+.report-details .patient-identity dt { color: var(--muted); font-size: 12px; }
+.report-details .patient-identity dd { margin: 3px 0 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.report-details .biomarker-panel { margin-top: 7px; }
+.report-details .biomarker-toggle svg, .report-details .biomarker-meta { color: var(--muted); }
+
+.report-files, .report-receipt {
+  margin-top: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.report-file-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.report-file {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  text-align: left;
+  background: white;
+  color: inherit;
+  border: 1px solid #cedad6;
+  border-radius: 12px;
+  padding: 14px;
+  font-weight: 550;
+  transition: background var(--dd-snappy), border-color var(--dd-snappy);
+}
+
+.report-file:hover, .report-file[data-selected="true"] {
+  background: #f6faf8;
+  border-color: #80ad9c;
+}
+
+.report-file svg { flex: none; color: var(--muted); }
+.report-file svg:first-child { color: #b25243; }
+.report-file[data-kind="xlsx"] svg:first-child, .report-file[data-selected="true"] svg:last-child { color: var(--success); }
+.report-file span { flex: 1; min-width: 0; }
+.report-file small, .report-submit small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.report-file small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.report-submit { margin-top: 18px; }
+.report-files .member-upload-error { margin-top: 10px; }
+.report-submit button, .report-receipt button {
+  border: 0;
+  background: transparent;
+  color: var(--dd-accent);
+  font-size: 13px;
+  font-weight: 550;
+  padding: 6px 0;
+}
+
+.report-receipt span { color: var(--success); font-weight: 500; }
+.report-receipt button, .report-submit button:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.report-submit button:last-child {
+  flex: none;
+  padding: 0 18px;
+  min-height: 42px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  color: white;
+  background: var(--dd-accent);
+}
+
+.report-submit button:last-child:disabled { background: #e8eeeb; color: #5b706a; opacity: 1; }
+.report-submit button:last-child:enabled:hover { background: #235453; }
+
+@media (max-width: 580px) {
+  .report-overlay { padding: 12px 8px; }
+  .lab-report-booking { padding: 20px 14px 14px; border-radius: 20px; }
+  .lab-report-booking .modal-head h2 { font-size: 24px; }
+  .lab-report-booking .modal-head p span { display: block; height: 0; visibility: hidden; }
+  .lab-report-booking .modal-ack { margin: 12px 0 16px; }
+  .report-heading { padding-top: 15px; }
+  .report-heading h3 { font-size: 17px; }
+  .report-person { padding: 15px 13px; gap: 9px; }
+  .report-name { column-gap: 6px; }
+  .report-name strong { font-size: 16px; }
+  .report-initials { width: 34px; height: 34px; font-size: 13px; }
+  .report-details { padding: 0 13px 14px; }
+  .report-details .patient-identity { padding: 12px; }
+  .report-details .patient-identity dl { grid-template-columns: 1fr 1fr; gap: 9px; }
+  .report-details .patient-identity dl > :nth-last-child(3) { grid-column: 1 / -1; }
+  .report-file-grid { gap: 8px; }
+  .report-file { padding: 12px; gap: 7px; flex-wrap: wrap; justify-content: space-between; font-size: 13px; }
+  .report-file span { order: 1; flex: 0 0 100%; }
+  .report-submit { flex-direction: column; margin-top: 12px; }
+  .report-submit button:last-child { width: 100%; }
+  .report-files, .report-receipt { margin-top: 8px; padding-top: 12px; }
+  .report-receipt { font-size: 13px; flex-wrap: wrap; }
 }

@@ -40,6 +40,18 @@ Marketplace Dashboard is a DarDoc marketplace-facing dashboard. It supports mark
 
 ## Task History
 
+### 2026-12-30 - Lifenity patient reports layout
+- Open one patient at a time, preserve file selections per patient, and use separate PDF and Excel controls with one submit action. A successful upload collapses the controls into a receipt with a revision option.
+
+### 2026-12-30 - Lifenity DNA results
+- The identity heading reads “Verified”. For assigned DNA Wellness 360 members, Lifenity selects the PDF and Excel workbook together before submitting results. Other labs keep the PDF workflow.
+- Apply the backend workbook migration before enabling the paired upload. Only the PDF enters the customer report workflow.
+
+### 2026-12-30 - Verified lab patient details
+- Booking details fetch verified identity per member on open. The API checks the paid booking and assigned processing lab. A collector link alone does not authorize the read.
+- Lifenity booking data excludes customer phone, email, address and notes. The upload acknowledgment omits email delivery recipients.
+- Local verification used synthetic documents, browser tests at two widths and disposable PostgreSQL. No shared deployment or account provisioning.
+
 ### 2026-06-15 15:25 +04 - Mac mini onboarding
 
 - Source: Aditya requested adding Marketplace Dashboard to the Mac mini Codex runner.

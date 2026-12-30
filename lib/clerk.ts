@@ -1,4 +1,4 @@
-export const MARKETPLACE_CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsubWFya2V0cGxhY2UuZGFyZG9jLmNvJA==";
+export const MARKETPLACE_CLERK_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "pk_live_Y2xlcmsubWFya2V0cGxhY2UuZGFyZG9jLmNvJA==";
 
 export const MARKETPLACE_CLERK_PROVIDER_PROPS = {
   __internal_clerkJSUrl: "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6/dist/clerk.browser.js",

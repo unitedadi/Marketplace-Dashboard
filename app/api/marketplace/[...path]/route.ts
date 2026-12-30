@@ -42,6 +42,7 @@ async function proxyMarketplaceRequest(request: NextRequest, context: RouteConte
   return new Response(response.body, {
     headers: {
       "content-type": response.headers.get("content-type") ?? "application/json",
+      "cache-control": "private, no-store",
       "x-marketplace-proxy-auth": requestAuthorization ? "request" : token ? "session" : "missing",
     },
     status: response.status,

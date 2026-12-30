@@ -46,7 +46,10 @@ export type BookingMember = {
     price_fils: number;
     attributes?: Record<string, unknown> | null;
   }>;
+  requires_excel?: boolean;
   result_documents: Array<{
+    has_excel?: boolean;
+    release_state?: string;
     result_document_id: number;
     status: string;
     content_type: string;
@@ -103,6 +106,7 @@ export type MarketplaceBooking = {
   } | null;
   permissions?: {
     can_upload_results?: boolean;
+    can_view_lab_identity?: boolean;
     can_assign_nurse?: boolean;
     can_mark_complete?: boolean;
     can_acknowledge?: boolean;
