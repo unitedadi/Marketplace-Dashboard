@@ -24,7 +24,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ChangeEvent, FormEvent, MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, FormEvent, MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   BiomarkerGroup,
   BookingMember,
@@ -84,10 +84,12 @@ async function uploadResultPdf(
   apiBase: string,
   token: string,
 ) {
-  const url = new URL(
-    `/marketplace/bookings/${encodeURIComponent(orderId)}/members/${orderMemberId}/results/pdf`,
-    apiBase,
-  );
+  const path = `/marketplace/bookings/${encodeURIComponent(orderId)}/members/${orderMemberId}/results/pdf`;
+  // Dashboard reads go through the Next proxy, but a "proxy" base is not a URL.
+  // Direct API upload stays in place when the server passed a real API origin.
+  const url = /^https?:\/\//.test(apiBase)
+    ? new URL(path, apiBase)
+    : new URL(path.replace("/marketplace/", "/api/marketplace/"), window.location.origin);
   url.searchParams.set("account_id", accountId);
   url.searchParams.set("filename", file.name);
 
@@ -1076,6 +1078,9 @@ function MemberUploadRow({
   const [error, setError] = useState<string | null>(null);
 
   const hasResult = member.result_documents.length > 0;
+  const inputId = `member-pdf-${member.order_member_id}`;
+  const [dragging, setDragging] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   const mainItems = member.items.filter((item) => !isAddonItem(item));
   const addonItems = member.items.filter((item) => isAddonItem(item));
@@ -1115,32 +1120,74 @@ function MemberUploadRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [member.items, isLab]);
 
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  function showUploadError(message: string) {
+    setError(message);
+    setToast(message);
+  }
+
+  async function uploadFile(file: File) {
+    if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      showUploadError("Please choose a PDF file.");
+      return;
+    }
     if (file.size > MAX_RESULT_PDF_BYTES) {
-      setError("This PDF is too large. The maximum file size is 25 MB.");
-      event.target.value = "";
+      showUploadError("This PDF is too large. The maximum file size is 25 MB.");
       return;
     }
     setIsUploading(true);
     setError(null);
+    setToast(null);
     try {
       const token = await getToken(organization?.id ? { organizationId: organization.id } : undefined);
       if (!token) throw new Error("Your session expired. Please sign in again before uploading the PDF.");
       await uploadResultPdf(booking.order_id, member.order_member_id, file, accountId, apiBase, token);
       await onChanged();
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : "Upload failed");
+      showUploadError(uploadError instanceof Error ? uploadError.message : "Upload failed");
     } finally {
       setIsUploading(false);
       if (inputRef.current) inputRef.current.value = "";
     }
   }
 
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    await uploadFile(file);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (!canUpload || isUploading) return;
+    const file = event.dataTransfer.files?.[0];
+    if (file) void uploadFile(file);
+  }
+
   return (
     <div className="member-block">
-      <div className="member-upload">
+      {toast ? (
+        <div className="upload-toast" role="alert">
+          <span>{toast}</span>
+          <button aria-label="Dismiss upload error" onClick={() => setToast(null)} type="button">
+            <X size={14} />
+          </button>
+        </div>
+      ) : null}
+      <div
+        className={dragging ? "member-upload dragging" : "member-upload"}
+        onDragEnter={(event) => {
+          if (!canUpload) return;
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragOver={(event) => {
+          if (!canUpload) return;
+          event.preventDefault();
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+      >
         <div className="member-upload-copy">
           <strong>{member.member_name || `Member ${member.order_member_id}`}</strong>
           <small>{products || "No products"}</small>
@@ -1151,19 +1198,22 @@ function MemberUploadRow({
             <Check size={13} /> Report uploaded
           </span>
         ) : null}
+        {isLab ? (
+          <input
+            accept="application/pdf"
+            className="member-upload-input"
+            disabled={!canUpload || isUploading}
+            id={inputId}
+            onChange={handleFile}
+            ref={inputRef}
+            type="file"
+          />
+        ) : null}
         {canUpload ? (
-          <>
-            <button
-              className="member-upload-button"
-              disabled={isUploading}
-              onClick={() => inputRef.current?.click()}
-              type="button"
-            >
-              {isUploading ? <Loader2 className="spin" size={15} /> : <FileUp size={15} />}
-              {hasResult ? "Replace PDF" : "Upload PDF"}
-            </button>
-            <input accept="application/pdf" onChange={handleFile} ref={inputRef} type="file" />
-          </>
+          <label className={isUploading ? "member-upload-button disabled" : "member-upload-button"} htmlFor={inputId}>
+            {isUploading ? <Loader2 className="spin" size={15} /> : <FileUp size={15} />}
+            {hasResult ? "Replace PDF" : "Upload PDF"}
+          </label>
         ) : null}
       </div>
       {addonItems.length ? (

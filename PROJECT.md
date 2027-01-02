@@ -51,3 +51,9 @@ Marketplace Dashboard is a DarDoc marketplace-facing dashboard. It supports mark
 - Booking detail displays booking notes with Arabic and line breaks preserved.
 - Pending payment bookings show a read-only state; payment-dependent controls remain unavailable.
 - Ship this task only as a feature-branch Vercel preview against RealBackend Dev; main is Production.
+
+### 2027-01-02 - Lab report PDF upload
+
+- Upload PDF opens the native file picker from a persistent labelled input, including while the booking modal refreshes.
+- A failed upload shows an error toast. PDF drag-and-drop uses the same upload path.
+- A non-URL API base falls back to the marketplace proxy instead of throwing before the request.
