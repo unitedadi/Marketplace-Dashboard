@@ -1169,6 +1169,7 @@ label {
 }
 
 .member-upload {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1332,8 +1333,58 @@ label {
   line-height: 1.4;
 }
 
-.member-upload input {
-  display: none;
+.member-upload.dragging {
+  outline: 2px dashed var(--dd-accent);
+  outline-offset: 4px;
+}
+
+/* Keep the file input in the layout. display:none makes Chrome/Edge drop the
+   native picker as soon as it opens, especially after a button-driven click. */
+.member-upload-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.member-upload-button {
+  cursor: pointer;
+}
+
+.member-upload-button.disabled {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.upload-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(420px, calc(100vw - 40px));
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #9a332d;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(23, 59, 61, 0.18);
+}
+
+.upload-toast button {
+  display: inline-flex;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
 .member-upload-copy,
